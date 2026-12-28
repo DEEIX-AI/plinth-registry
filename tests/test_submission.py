@@ -157,6 +157,11 @@ class SubmissionTests(unittest.TestCase):
         self.download.assert_not_called()
         self.reject_zip(package({"samples/kit/Plugin.json": "{}"}), "nested extension")
 
+    def test_reject_bundled_examples_and_extra_packages(self):
+        for path in ("Examples/paper.md", "nested/TESTDATA/text", "extras/kit.ZIP"):
+            with self.subTest(path=path):
+                self.reject_zip(package({path: "test"}), "bundled examples")
+
     def test_template_files_ids_labels_and_host(self):
         resources = {**DOCS, "notes/daily.MARKDOWN": "记录 {{cursor}}", "other.toml": ""}
         entry = dict(id="daily", title="Insert daily note", path="notes/daily.MARKDOWN")

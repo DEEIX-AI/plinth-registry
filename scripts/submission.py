@@ -66,6 +66,9 @@ def checked_files(archive):
         seen.add(name.casefold())
         if not item.is_dir():
             require(not name.casefold().endswith("/plugin.json"), "nested extension manifest")
+            require(not {"examples", "testdata"}.intersection(name.casefold().split("/"))
+                    and not name.casefold().endswith(".zip"),
+                    "bundled examples, test data or ZIP")
             files[name] = item.file_size
     # A parent file would block the installer from creating its children.
     names = sorted(name.casefold() + "/" for name in files)
