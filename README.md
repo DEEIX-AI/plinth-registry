@@ -1,0 +1,37 @@
+# Plinth Registry
+
+[简体中文](README.zh-CN.md) · [Submit an extension](CONTRIBUTING.md) · [Live index](index.json)
+
+Plinth reads this repository's [catalog](https://raw.githubusercontent.com/DEEIX-AI/plinth-registry/main/index.json) to discover extensions. It downloads each ZIP directly from its publisher's GitHub Release and checks the SHA-256 before installation.
+
+| Repository | Responsibility |
+| --- | --- |
+| [plinth](https://github.com/DEEIX-AI/plinth) | Editor, native UI, manifest format and installation |
+| [plinth-extensions](https://github.com/DEEIX-AI/plinth-extensions) | Official packages and releases, translations, examples, author tools and the catalog for older clients |
+| **plinth-registry** | Community registrations, catalog review and the combined index |
+| Author repositories | Source, licenses, issue tracking and versioned ZIPs |
+
+## How it works
+
+The [Catalog workflow](.github/workflows/catalog.yml) runs on main changes, hourly and on manual dispatch. It resolves the most recent official index commit, reads that exact revision, checks new or changed official packages and verifies community ZIPs. Only after a successful build can it commit [the revision](official.rev) and [the index](index.json) together. No cross-repository write token is needed.
+
+Pull requests are checked against the recorded revision with read-only repository permissions. ZIPs are inspected in memory. The registry does not run extensions or build author source code. Plinth independently validates packages at installation.
+
+## Local checks
+
+Use Python 3.11 or later. Network builds use GitHub CLI (authenticated for public API reads) and curl. Run from the repository root.
+
+```sh
+PYTHONPATH=scripts python3 -m unittest discover -s tests
+python3 scripts/catalog.py
+python3 scripts/catalog.py --sync
+python3 scripts/catalog.py --verify-all
+```
+
+The default build reads the pinned revision. Use `--sync` to preview the next automatic refresh or `--verify-all` to recheck unchanged official attachments too. Outputs go to `dist/`. The tests use a frozen [0.1.3 migration fixture](tests/fixtures/official-0.1.3.json) from [b2b0c3a](https://github.com/DEEIX-AI/plinth-extensions/commit/b2b0c3a5b827c0a88bf059f1e1a7eb3fc1c9ef77). The live catalog may advance independently.
+
+## Recovery
+
+A failed download, invalid history or conflicting submission stops publication. Fix the upstream release or registration and rerun Catalog. Never replace released bytes under an existing version.
+
+For a published catalog incident, set the repository Actions variable `PAUSE_SYNC` to `true`, cancel any in-progress publish job and identify the latest verified snapshot. Restore the generated pair from that commit in a maintainer recovery commit on main, preserving the withdrawal list and excluding withdrawn IDs. Check the [index schema](schemas/index.schema.json), client parsing and downloads before resuming. Correct the underlying registrations or official source first, then clear the variable and dispatch Catalog. The old official catalog and release URLs remain independent.

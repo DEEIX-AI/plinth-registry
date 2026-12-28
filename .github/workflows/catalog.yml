@@ -1,0 +1,73 @@
+name: Catalog
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check generated files and withdrawals
+        if: github.event_name == 'pull_request'
+        run: |
+          git diff --exit-code HEAD^1 HEAD -- index.json official.rev
+          git show HEAD^1:withdrawn.json > "$RUNNER_TEMP/previous.json"
+          python3 - "$RUNNER_TEMP/previous.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          previous = json.loads(Path(sys.argv[1]).read_bytes())
+          if set(previous) - set(json.loads(Path('withdrawn.json').read_bytes())):
+              sys.exit("Withdrawn IDs cannot be reused")
+          PY
+          if ! git diff --quiet HEAD^1 HEAD -- 'registry/*.json'; then
+            git diff --exit-code HEAD^1 HEAD -- . ':(exclude)registry/*.json' ':(exclude)withdrawn.json'
+          fi
+      - name: Test registry
+        run: PYTHONPATH=scripts python3 -m unittest discover -s tests
+      - name: Validate submissions against the pinned snapshot
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/catalog.py
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAUSE_SYNC != 'true'
+    needs: validate
+    concurrency: publish-catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Resolve the official revision and verify releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/catalog.py --sync
+      - name: Commit a complete snapshot on top of the checked revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp dist/index.json dist/official.rev .
+          git add -- index.json official.rev
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'chore: refresh extension catalog'
+            gh auth setup-git
+            git push origin HEAD:main
+          fi
