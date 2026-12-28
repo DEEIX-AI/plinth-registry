@@ -17,6 +17,8 @@ The [Catalog workflow](.github/workflows/catalog.yml) runs on main changes, hour
 
 Pull requests are checked against the recorded revision with read-only repository permissions. ZIPs are inspected in memory. The registry does not run extensions or build author source code. Plinth independently validates packages at installation.
 
+Only approved official packages and reviewed community releases enter the catalog. Development examples and test fixtures stay local. The [offline review tests](tests/test_submission.py) create temporary registrations and in-memory ZIPs for submission, update and withdrawal.
+
 ## Local checks
 
 Use Python 3.11 or later. Network builds use GitHub CLI (authenticated for public API reads) and curl. Run from the repository root.

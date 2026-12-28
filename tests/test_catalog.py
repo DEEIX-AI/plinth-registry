@@ -130,3 +130,19 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "withdrawn"):
             catalog.build(source, source, self.registry, [key], fetch)
         self.assertEqual(fetch.call_count, 1)
+
+    def test_examples_cannot_enter_the_index_or_ride_in_an_official_asset(self):
+        for key in ("example.notes", "writer.interview", "plinth.example.notes", "plinth.writer.interview"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "example"):
+                catalog.parse(encode([dict(self.de, id=key)]))
+
+        # An official archive can be valid in isolation but still contain a copied sample.
+        row, data = release(self.de, "0.1.3+rev.1")
+        bundle = io.BytesIO(data)
+        with zipfile.ZipFile(bundle, "a") as archive:
+            archive.writestr("examples/theme/plugin.json", '{"id":"example.theme"}')
+        data = bundle.getvalue()
+        row["sha256"] = digest(data)
+        with self.assertRaisesRegex(ValueError, "nested extension"):
+            catalog.build(encode([row]), encode([self.de]), self.registry, [],
+                          Mock(return_value=data))

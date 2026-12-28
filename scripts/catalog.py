@@ -5,8 +5,8 @@ from pathlib import Path
 import subprocess
 
 from common import (CATEGORIES, ID, MAX, MINIMUM, PACK_VERSION, REPO, SEGMENT,
-                    VERSION, digest, matches, read_json, require, text)
-from submission import categories, checked_zip, community
+                    VERSION, check_minimum, digest, matches, read_json, release_id, require, text)
+from submission import checked_zip, community, package_info
 
 LIMIT = 2 * 1024 * 1024
 HASH = "[a-f0-9]{64}"
@@ -22,7 +22,7 @@ def version(value):
 def validate_release(row):
     require(isinstance(row, dict) and FIELDS <= row.keys() <= FIELDS | {"languageHistory", "themePreview"},
             "invalid index fields")
-    key = matches(ID, row["id"])
+    key = release_id(row["id"])
     official = key.startswith("plinth.")
     require(len(key) <= 80 and row["official"] is official, f"{key}: reserved namespace")
     repo = matches(SEGMENT + "/" + SEGMENT, row["repository"])
@@ -40,6 +40,7 @@ def validate_release(row):
     require(isinstance(cats, list) and cats and len(set(cats)) == len(cats)
             and set(cats) <= set(CATEGORIES.values()) and row["permissions"] == [],
             f"{key}: invalid category or permissions")
+    check_minimum(cats, row["minPlinth"])
     if "themePreview" in row:
         colors = row["themePreview"]
         require("themes" in cats and isinstance(colors, dict) and
@@ -115,10 +116,11 @@ def download(repo, tag, asset):
 def verify_official(row, fetch):
     data = fetch(REPO, row["tag"], row["asset"])
     require(digest(data) == row["sha256"], f"{row['id']}: checksum mismatch")
-    with checked_zip(data) as (_, files, manifest):
-        require(all(manifest.get(k) == row[k] for k in ("id", "name", "version")),
+    with checked_zip(data) as (archive, files, manifest):
+        name, groups = package_info(archive, files, manifest)
+        require(name == row["name"] and all(manifest.get(k) == row[k] for k in ("id", "version")),
                 "official manifest mismatch")
-        require(categories(manifest, files) == row["categories"], "official categories mismatch")
+        require(groups == row["categories"], "official categories mismatch")
 
 
 def build(source, previous, registry, withdrawn, fetch=download, verify_all=False):

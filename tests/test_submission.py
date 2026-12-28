@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 import zipfile
 
+import catalog
 from common import digest
 from submission import checked_zip, community
 
@@ -148,3 +149,95 @@ class SubmissionTests(unittest.TestCase):
             self.assertEqual(self.submit(data)["themePreview"], COLORS)
         for theme in ("[palette", json.dumps({"colors": dict(COLORS, accent="url(image)")})):
             self.assertNotIn("themePreview", self.submit(package({**DOCS, "paper.json": theme})))
+
+    def test_sample_ids_are_rejected_before_fetching(self):
+        for key in ("example.notebook", "example.warm-paper", "writer.interview"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "example"):
+                self.submit(b"", filename=key + ".json", id=key)
+        self.download.assert_not_called()
+        self.reject_zip(package({"samples/kit/Plugin.json": "{}"}), "nested extension")
+
+    def test_template_files_ids_labels_and_host(self):
+        resources = {**DOCS, "notes/daily.MARKDOWN": "记录 {{cursor}}", "other.toml": ""}
+        entry = dict(id="daily", title="Insert daily note", path="notes/daily.MARKDOWN")
+        host = "0.1.4-alpha.1"  # Synthetic compatibility boundary, not a release.
+        data = package(resources, contributes=dict(templates=[entry]))
+        self.assertEqual(self.submit(data, minPlinth=host)["categories"], ["templates"])
+        for fields in ({}, dict(minPlinth="0.1.3"), dict(minPlinth="0.1.3-rc.1"), dict(minPlinth="0.1.2")):
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, "minPlinth"):
+                self.submit(data, **fields)
+        for entries in ([], [entry, entry], [dict(entry, id=f"n{i}") for i in range(257)],
+                        [dict(entry, command="run")], [dict(entry, id="other.daily")],
+                        [dict(entry, title=" ")], [dict(entry, title="x"*81)], [dict(entry, title="a\n")],
+                        [dict(entry, title="\u202e")], [dict(entry, path="other.toml")],
+                        [dict(entry, path="../daily.md")], [dict(entry, path="missing.md")]):
+            with self.subTest(entries=entries), self.assertRaises(ValueError):
+                self.submit(package(resources, contributes=dict(templates=entries, styleOverlays=["other.toml"])),
+                            minPlinth=host)
+        for body in (b"\xff", b"\0", b"x" * (1024 * 1024 + 1)):
+            with self.subTest(size=len(body)), self.assertRaises(ValueError):
+                self.submit(package({**resources, entry["path"]: body}, contributes=dict(templates=[entry])),
+                            minPlinth=host)
+
+    def test_localized_panel_references_only_its_own_templates(self):
+        templates = [dict(id="a", title="%add%", path="a.md"), dict(id="b", title="Second", path="a.md")]
+        panel = dict(id="notes", title="%name%", description="%details%", actions=["b", "a"])
+        items = dict(templates=templates, panels=[panel])
+        host = "0.1.4-alpha.1"
+        resources = {**DOCS, "a.md": "一", "locales/zh-CN.json":
+                     json.dumps(dict(name="写作", add="增加", details="打开面板"))}
+
+        def row(contributions, files=resources):
+            return self.submit(package(files, name="%name%", contributes=contributions), minPlinth=host)
+
+        self.assertEqual(row(items)["name"], "写作")
+        localized = {**resources, "locales/en-US.json": '{"name":"Notes"}', "theme.json": "{}"}
+        result = row(dict(items, themes=["theme.json"]), localized)
+        self.assertEqual(result["name"], "Notes")
+        self.assertEqual(result["categories"], ["templates", "themes"])
+        for value in ("\n", " ", "x"*81):
+            with self.subTest(label=value), self.assertRaises(ValueError):
+                row(items, {**localized, "locales/de.json": json.dumps({"add": value})})
+        for tag, table in [("zh-AB-CD", "{}"), ("en-abcde-abcde", "{}"), ("fr", " " * 65537),
+                           ("fr", '{"key":42}'), ("fr", '{"bad key":"abc"}')]:
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                row(items, {**localized, f"locales/{tag}.json": table})
+        with self.assertRaises(ValueError):
+            row(dict(panels=[panel]))
+        for panels in ([], [panel, panel], [dict(panel, title="%missing%")],
+                       [dict(panel, invoke="run")], [dict(panel, description="x"*241)],
+                       [dict(panel, actions=[])], [dict(panel, actions=["a", "a"])],
+                       [dict(panel, actions=["missing"])], [dict(panel, actions=["other.a"])],
+                       [dict(panel, actions=[{}])], [dict(panel, actions="a")]):
+            with self.subTest(panels=panels), self.assertRaises(ValueError):
+                row(dict(items, panels=panels))
+
+    def test_review_update_and_withdraw_a_template_without_changing_official_rows(self):
+        source = (Path(__file__).parent / "fixtures" / "official-0.1.3.json").read_bytes()
+        path = self.folder / "writer.paper.json"
+        template = dict(id="daily", title="Daily", path="daily.md")
+        panel = dict(id="notes", title="Notes", actions=["daily"])
+
+        def submit(previous, version, **extra):
+            data = package({**DOCS, "daily.md": "Draft " + version}, version=version,
+                           contributes=dict(templates=[template], **extra))
+            row = dict(id=path.stem, version=version, repository="owner/paper", tag="v" + version,
+                       asset="paper.zip", sha256=digest(data), summary=dict(en="Paper", zh="纸张"),
+                       minPlinth="0.1.4-alpha.1")
+            path.write_text(json.dumps(row))
+            return catalog.build(source, previous, self.folder, [], Mock(return_value=data))
+
+        first = submit(source, "1.0.0")
+        second = submit(first, "1.1.0", panels=[panel])
+        rows = catalog.parse(second)
+        self.assertEqual(rows[:-1], catalog.parse(source))
+        self.assertEqual(rows[-1]["version"], "1.1.0")
+        self.assertEqual(rows[-1]["categories"], ["templates"])
+        with self.assertRaisesRegex(ValueError, "minPlinth"):
+            catalog.validate_release(dict(rows[-1], minPlinth="0.1.3"))
+        with self.assertRaisesRegex(ValueError, "rollback"):
+            submit(second, "1.0.0")
+        with self.assertRaisesRegex(ValueError, "local template"):
+            submit(second, "1.2.0", panels=[dict(panel, actions=["unknown"])])
+        path.unlink()
+        self.assertEqual(catalog.build(source, second, self.folder, [path.stem]), source)

@@ -9,8 +9,9 @@ import tomllib
 import zipfile
 import zlib
 
-from common import (CATEGORIES, ID, MAX, MINIMUM, REPO, SEGMENT, VERSION,
-                    digest, matches, read_json, require, text)
+from common import (CATEGORIES, MAX, MINIMUM, REPO, SEGMENT, VERSION,
+                    check_minimum, digest, matches, read_json, release_id, require, text)
+from templates import check_templates
 
 FIELDS = {"id", "version", "repository", "tag", "asset", "sha256", "summary"}
 MANIFEST = {"$schema", "id", "name", "version", "description", "platforms",
@@ -27,7 +28,7 @@ def registration(path):
     meta = read_json(path.read_text(encoding="utf-8"))
     require(isinstance(meta, dict) and FIELDS <= meta.keys() <= FIELDS | {"minPlinth"},
             "invalid registration fields")
-    key = matches(ID, meta["id"])
+    key = release_id(meta["id"])
     require(path.name == key + ".json", "filename must match id")
     require(len(key) <= 80 and not key.startswith("plinth.") and not DEVICE.fullmatch(key.split(".")[0]),
             "reserved or invalid id")
@@ -64,6 +65,7 @@ def checked_files(archive):
                 f"unsafe archive entry {name!r}")
         seen.add(name.casefold())
         if not item.is_dir():
+            require(not name.casefold().endswith("/plugin.json"), "nested extension manifest")
             files[name] = item.file_size
     # A parent file would block the installer from creating its children.
     names = sorted(name.casefold() + "/" for name in files)
@@ -73,7 +75,7 @@ def checked_files(archive):
     return files
 
 
-def categories(manifest, files):
+def package_info(archive, files, manifest):
     require(manifest.keys() <= MANIFEST and manifest.get("permissions", []) == [],
             "unsupported manifest field or permissions")
     for field in ("$schema", "winc", "description"):
@@ -83,6 +85,7 @@ def categories(manifest, files):
         require(isinstance(platforms, list) and platforms
                 and all(p in ("macos", "linux", "windows") for p in platforms)
                 and len(platforms) == len(set(platforms)), "invalid platforms")
+    name = text(manifest.get("name"), 80)
     items = manifest.get("contributes")
     require(isinstance(items, dict) and items.keys() <= CATEGORIES.keys()
             and all(isinstance(v, list) for v in items.values()), "unsupported contributions")
@@ -95,7 +98,7 @@ def categories(manifest, files):
         require(isinstance(loc["dir"], str)
                 and any(f.endswith(".ftl") and f.rpartition("/")[0] == loc["dir"] and "/" in f
                         for f in files), "missing localization files")
-        return ["languages"]
+        return name, ["languages"]
 
     docs = {name.casefold() for name, size in files.items() if size}
     require(docs & README and docs & LICENSE, "missing README or LICENSE")
@@ -111,9 +114,11 @@ def categories(manifest, files):
         ids.add(key)
         require(isinstance(icon["path"], str) and icon["path"].removeprefix("./") in files,
                 "missing icon theme file")
+    if "templates" in items or "panels" in items:
+        name = check_templates(archive, files, items, name)
     groups = sorted({CATEGORIES[k] for k, v in items.items() if v})
     require(groups, "no supported contributions")
-    return groups
+    return name, groups
 
 
 def theme_preview(archive, themes):
@@ -163,8 +168,9 @@ def community(path: Path, download) -> dict:
     with checked_zip(data) as (archive, files, manifest):
         require(manifest.get("id") == meta["id"] and manifest.get("version") == meta["version"],
                 "identity mismatch")
-        row = dict(meta, name=text(manifest.get("name"), 80), official=False,
-                   categories=categories(manifest, files), permissions=[])
+        name, groups = package_info(archive, files, manifest)
+        check_minimum(groups, meta["minPlinth"])
+        row = dict(meta, name=name, official=False, categories=groups, permissions=[])
         if preview := theme_preview(archive, manifest["contributes"].get("themes", [])):
             row["themePreview"] = preview
         return row

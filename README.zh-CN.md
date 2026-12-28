@@ -15,6 +15,8 @@ Plinth 从[这里](https://raw.githubusercontent.com/DEEIX-AI/plinth-registry/ma
 
 投稿检查使用已记录的官方版本，仅授予读取权限。审核程序在内存中检查 ZIP，不运行投稿内容。安装时 Plinth 会独立校验。旧版客户端仍可从原仓获取官方目录。
 
+正式目录只收录审核通过的官方包和社区发行包。开发示例和测试包仅供本地使用。[离线审核测试](tests/test_submission.py)通过临时登记文件和内存 ZIP 演练投稿、更新与撤回。
+
 本地测试需要 Python 3.11 或以上版本。在仓库根目录执行 `PYTHONPATH=scripts python3 -m unittest discover -s tests`。使用已登录的 GitHub CLI 和 curl 执行 `python3 scripts/catalog.py --sync` 可预览下一次同步，结果写入 `dist/`。
 
 如需回退，先设置仓库 Actions 变量 `PAUSE_SYNC=true` 并取消进行中的发布。维护者恢复最近通过验证的目录和对应官方提交号，保留撤回记录，排除已撤回的 ID。修复来源并复核客户端读取及下载后，再恢复同步。详见[维护步骤](README.md#recovery)。
