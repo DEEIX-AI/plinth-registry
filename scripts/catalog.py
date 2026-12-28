@@ -126,7 +126,8 @@ def verify_official(row, fetch):
 def build(source, previous, registry, withdrawn, fetch=download, verify_all=False, checker=None):
     old = {r["id"]: r for r in parse(previous)}
     rows = parse(source)
-    require(all(r["official"] for r in rows), "expected only official releases")
+    require(all(r["official"] and r["categories"] == ["languages"] for r in rows),
+            "expected only official language packs in the legacy index")
     require(isinstance(withdrawn, list) and all(matches(ID, k) for k in withdrawn)
             and len(set(withdrawn)) == len(withdrawn), "invalid withdrawal list")
     require(registry.is_dir() and not registry.is_symlink(), "missing registry")

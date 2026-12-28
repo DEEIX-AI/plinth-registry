@@ -180,7 +180,7 @@ class SubmissionTests(unittest.TestCase):
         self.assertNotIn("themePreview", self.submit(package({**DOCS, "paper.json": theme})))
 
     def test_sample_ids_are_rejected_before_fetching(self):
-        for key in ("example.notebook", "example.warm-paper", "writer.interview"):
+        for key in ("example.notebook", "example.warm-paper", "writer.interview", "writer.questions"):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "example"):
                 self.submit(b"", filename=key + ".json", id=key)
         self.download.assert_not_called()

@@ -34,7 +34,7 @@ def matches(pattern, value):
 def release_id(value):
     key = matches(ID, value)
     local = key.removeprefix("plinth.")
-    require(not local.startswith("example.") and local != "writer.interview",
+    require(not local.startswith("example.") and local not in {"writer.interview", "writer.questions"},
             f"{key}: example packages cannot be published")
     return key
 

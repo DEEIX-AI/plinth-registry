@@ -32,7 +32,7 @@ A localized label such as `%title%` needs a matching translation in a flat JSON 
 
 ### Publication and updates
 
-Keep examples and test packages out of submissions. The registry rejects `example.*`, the development ID `writer.interview`, and archives containing nested plugin manifests, other ZIPs, or `examples/` and `testdata/` directories. Reviewers should confirm the intended content and check the archive for bundled examples before merging.
+Keep examples and test packages out of submissions. The registry rejects `example.*`, the development IDs `writer.interview` and `writer.questions`, and archives containing nested plugin manifests, other ZIPs, or `examples/` and `testdata/` directories. Reviewers should confirm the intended content and check the archive for bundled examples before merging.
 
 For updates edit the same file, retain the repository and increase the version for changed bytes or locations. For withdrawal delete the entry and append its ID to [withdrawn.json](withdrawn.json) in the same PR. Explain the reason and confirm publisher ownership. Withdrawn IDs stay reserved. Reviewers check authorship, license, content, release metadata and installation before merging.
 
@@ -52,6 +52,6 @@ For updates edit the same file, retain the repository and increase the version f
 
 ### 发布和更新
 
-请勿提交开发示例或测试包。目录拒绝 `example.*`、开发用 ID `writer.interview` 和包含嵌套插件清单、其他 ZIP、`examples/` 或 `testdata/` 目录的包。审核时还需核对包内内容，确保没有附带示例。
+请勿提交开发示例或测试包。目录拒绝 `example.*`、开发用 ID `writer.interview`、`writer.questions` 和包含嵌套插件清单、其他 ZIP、`examples/` 或 `testdata/` 目录的包。审核时还需核对包内内容，确保没有附带示例。
 
 更新时沿用原仓库和登记文件，附件内容或地址改变时递增版本号。撤回时在同一份 PR 中删除登记并将 ID 追加到 [withdrawn.json](withdrawn.json)，说明原因并确认作者身份。撤回后保留 ID。维护者审核作者身份、许可、内容、发布信息及实际安装效果。
