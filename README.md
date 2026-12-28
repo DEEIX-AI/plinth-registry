@@ -11,6 +11,8 @@ Plinth reads this repository's [catalog](https://raw.githubusercontent.com/DEEIX
 | **plinth-registry** | Community registrations, catalog review and the combined index |
 | Author repositories | Source, licenses, issue tracking and versioned ZIPs |
 
+The official resource inventory includes Desktop 98, Material Files and Markdown Callouts from Plinth 0.1.4. Platform limits come from the verified manifest. A missing `platforms` field means all desktop platforms.
+
 ## How it works
 
 The [Catalog workflow](.github/workflows/catalog.yml) runs on main changes, hourly and on manual dispatch. It resolves the most recent official index commit, reads that exact revision, checks new or changed official packages and verifies community ZIPs. Only after a successful build can it commit [the revision](official.rev) and [the index](index.json) together. No cross-repository write token is needed.

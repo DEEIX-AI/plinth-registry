@@ -49,6 +49,15 @@ class SubmissionTests(unittest.TestCase):
         path.write_text(json.dumps(meta), encoding="utf-8")
         return community(path, self.download, checker)
 
+    def test_platforms_come_from_the_verified_zip(self):
+        data = package({**DOCS, "paper.json": "{}"}, platforms=["linux"])
+        row = self.submit(data)
+        self.assertEqual(row["platforms"], ["linux"])
+        catalog.validate_release(row)
+        for bad in ([], ["linux", "linux"], ["bsd"], None):
+            with self.assertRaisesRegex(ValueError, "platforms"):
+                catalog.validate_release(dict(row, platforms=bad))
+
     def test_host_receives_the_verified_archive_and_can_block_registration(self):
         import subprocess
         data = package({**DOCS, "paper.json": "{}"})

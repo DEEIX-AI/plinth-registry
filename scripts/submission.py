@@ -12,7 +12,7 @@ import zipfile
 import zlib
 
 from common import (CATEGORIES, MAX, MINIMUM, REPO, SEGMENT, VERSION,
-                    check_minimum, digest, matches, read_json, release_id, require, text)
+                    check_minimum, check_platforms, digest, matches, read_json, release_id, require, text)
 from assets import check_assets
 from templates import check_templates
 
@@ -86,11 +86,7 @@ def package_info(archive, files, manifest):
             "unsupported manifest field or permissions")
     for field in ("$schema", "winc", "description"):
         require(isinstance(manifest.get(field, ""), str), f"invalid {field}")
-    if "platforms" in manifest:
-        platforms = manifest["platforms"]
-        require(isinstance(platforms, list) and platforms
-                and all(p in ("macos", "linux", "windows") for p in platforms)
-                and len(platforms) == len(set(platforms)), "invalid platforms")
+    check_platforms(manifest)
     name = text(manifest.get("name"), 80)
     items = manifest.get("contributes")
     require(isinstance(items, dict) and items.keys() <= CATEGORIES.keys()
@@ -181,6 +177,8 @@ def community(path: Path, download, checker=None) -> dict:
         if checker is not None:
             check_with_plinth(checker, data)
         row = dict(meta, name=name, official=False, categories=groups, permissions=[])
+        if "platforms" in manifest:
+            row["platforms"] = manifest["platforms"]
         if preview := theme_preview(archive, manifest["contributes"].get("themes", [])):
             row["themePreview"] = preview
         return row

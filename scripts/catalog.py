@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 from common import (CATEGORIES, ID, MAX, MINIMUM, PACK_VERSION, REPO, SEGMENT,
-                    VERSION, check_minimum, digest, matches, read_json, release_id, require, text)
+                    VERSION, check_minimum, check_platforms, digest, matches, read_json, release_id, require, text)
 from submission import checked_zip, community, package_info
 
 LIMIT = 2 * 1024 * 1024
@@ -20,8 +20,9 @@ def version(value):
 
 
 def validate_release(row):
-    require(isinstance(row, dict) and FIELDS <= row.keys() <= FIELDS | {"languageHistory", "themePreview"},
+    require(isinstance(row, dict) and FIELDS <= row.keys() <= FIELDS | {"languageHistory", "themePreview", "platforms"},
             "invalid index fields")
+    check_platforms(row)
     key = release_id(row["id"])
     official = key.startswith("plinth.")
     require(len(key) <= 80 and row["official"] is official, f"{key}: reserved namespace")
@@ -120,14 +121,18 @@ def verify_official(row, fetch):
         name, groups = package_info(archive, files, manifest)
         require(name == row["name"] and all(manifest.get(k) == row[k] for k in ("id", "version")),
                 "official manifest mismatch")
+        require(manifest.get("platforms") == row.get("platforms"), "official platforms mismatch")
         require(groups == row["categories"], "official categories mismatch")
 
 
 def build(source, previous, registry, withdrawn, fetch=download, verify_all=False, checker=None):
     old = {r["id"]: r for r in parse(previous)}
     rows = parse(source)
-    require(all(r["official"] and r["categories"] == ["languages"] for r in rows),
-            "expected only official language packs in the legacy index")
+    approved = {"plinth.material-files": ["icons"], "plinth.desktop-98": ["themes"],
+                "plinth.callouts": ["templates"]}
+    require(all(r["official"] and ("languageHistory" in r
+                or approved.get(r["id"]) == r["categories"]) for r in rows),
+            "expected only approved official packages")
     require(isinstance(withdrawn, list) and all(matches(ID, k) for k in withdrawn)
             and len(set(withdrawn)) == len(withdrawn), "invalid withdrawal list")
     require(registry.is_dir() and not registry.is_symlink(), "missing registry")

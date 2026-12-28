@@ -15,6 +15,8 @@ Plinth 从[这里](https://raw.githubusercontent.com/DEEIX-AI/plinth-registry/ma
 
 投稿检查使用已记录的官方版本，仅授予读取权限。Python 在内存中初检 ZIP。社区投稿还会在临时目录用固定版本的 Plinth 逐包检查同一份附件，不执行投稿内容。本地可在目录命令后加 `--checker /path/to/plinth/target/debug/xtask`。即使目标平台不同，也会校验声明的资源。安装时 Plinth 会独立校验。旧版客户端仍可从原仓获取官方目录。
 
+从 Plinth 0.1.4 起，官方资源名单还包括 Desktop 98、Material Files 和 Markdown Callouts。系统限制取自已核验的清单。省略 `platforms` 表示支持所有桌面系统。
+
 正式目录只收录审核通过的官方包和社区发行包。开发示例和测试包仅供本地使用。[离线审核测试](tests/test_submission.py)通过临时登记文件和内存 ZIP 演练投稿、更新与撤回。
 
 本地测试需要 Python 3.11 或以上版本。在仓库根目录执行 `PYTHONPATH=scripts python3 -m unittest discover -s tests`。使用已登录的 GitHub CLI 和 curl 执行 `python3 scripts/catalog.py --sync` 可预览下一次同步，结果写入 `dist/`。

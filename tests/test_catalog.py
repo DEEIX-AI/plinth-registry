@@ -143,11 +143,33 @@ class CatalogTests(unittest.TestCase):
                 self.assertRegex("plinth." + key, reserved)
             self.assertNotRegex("writer.questions-extra", reserved)
 
+    def test_official_resources_must_match_the_inventory_and_verified_platforms(self):
+        manifest = dict(id="plinth.desktop-98", name="Desktop 98", version="1.0.0",
+                        platforms=["macos"], contributes={"themes": ["theme.toml"]})
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("plugin.json", json.dumps(manifest))
+            archive.writestr("theme.toml", "schema_version = 1")
+            archive.writestr("README.md", "Theme")
+            archive.writestr("LICENSE", "MIT")
+        archive = data.getvalue()
+        row = dict(self.de, id=manifest["id"], name=manifest["name"], version="1.0.0",
+                   tag="plinth.desktop-98-v1.0.0", asset="plinth.desktop-98-v1.0.0.zip",
+                   categories=["themes"], minPlinth="0.1.4", platforms=["macos"], sha256=digest(archive))
+        del row["languageHistory"]
+        fetch = Mock(return_value=archive)
+        before = encode([self.de])
+        result = catalog.build(encode([self.de, row]), before, self.registry, [], fetch)
+        self.assertEqual(catalog.parse(result), [self.de, row])
+        for change in [dict(platforms=["windows"]), dict(categories=["icons"])]:
+            with self.assertRaises(ValueError):
+                catalog.build(encode([self.de, dict(row, **change)]), before, self.registry, [], fetch)
+
     def test_legacy_import_does_not_auto_publish_new_non_language_packages(self):
         row = dict(self.de, id="plinth.paper", categories=["themes"])
         del row["languageHistory"]
         fetch = Mock(return_value=b"not a release")
-        with self.assertRaisesRegex(ValueError, "official language"):
+        with self.assertRaisesRegex(ValueError, "approved official"):
             catalog.build(encode([self.de, row]), encode([self.de]), self.registry, [], fetch)
         fetch.assert_not_called()
 

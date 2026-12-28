@@ -39,6 +39,14 @@ def release_id(value):
     return key
 
 
+def check_platforms(record):
+    if "platforms" in record:
+        platforms = record["platforms"]
+        require(isinstance(platforms, list) and platforms
+                and all(p in ("macos", "linux", "windows") for p in platforms)
+                and len(platforms) == len(set(platforms)), "invalid platforms")
+
+
 def check_minimum(groups, minimum):
     if "templates" in groups:
         core = tuple(map(int, minimum.partition("-")[0].split(".")))
