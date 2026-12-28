@@ -138,10 +138,10 @@ class CatalogTests(unittest.TestCase):
         index = json.loads((schemas / "index.schema.json").read_bytes())
         for props in [registration["properties"], index["properties"]["extensions"]["items"]["properties"]]:
             reserved = re.compile(props["id"]["not"]["pattern"])
-            for key in ("writer.questions", "writer.interview", "example.future"):
+            for key in ("example.rows", "example.actions", "example.future"):
                 self.assertRegex(key, reserved)
                 self.assertRegex("plinth." + key, reserved)
-            self.assertNotRegex("writer.questions-extra", reserved)
+            self.assertNotRegex("examples.future", reserved)
 
     def test_official_resources_must_match_the_inventory_and_verified_platforms(self):
         template = dict(id="tip", title="Tip", path="tip.md")
@@ -175,8 +175,8 @@ class CatalogTests(unittest.TestCase):
         fetch.assert_not_called()
 
     def test_examples_cannot_enter_the_index_or_ride_in_an_official_asset(self):
-        for key in ("example.notes", "writer.interview", "writer.questions",
-                    "plinth.example.notes", "plinth.writer.interview", "plinth.writer.questions"):
+        for key in ("example.notes", "example.actions", "example.rows",
+                    "plinth.example.notes", "plinth.example.actions", "plinth.example.rows"):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "example"):
                 catalog.parse(encode([dict(self.de, id=key)]))
 
