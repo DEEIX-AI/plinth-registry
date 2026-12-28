@@ -10,6 +10,8 @@ CATEGORIES = {
     "styleOverlays": "themes",
     "iconThemes": "icons",
     "localizations": "languages",
+    "templates": "templates",
+    "panels": "templates",
 }
 ID = r"[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+"
 SEGMENT = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,126}"
@@ -27,6 +29,28 @@ def matches(pattern, value):
     require(isinstance(value, str) and re.fullmatch(pattern, value, re.ASCII),
             f"invalid value {value!r}")
     return value
+
+
+def release_id(value):
+    key = matches(ID, value)
+    local = key.removeprefix("plinth.")
+    require(not local.startswith("example.") and local not in {"writer.interview", "writer.questions"},
+            f"{key}: example packages cannot be published")
+    return key
+
+
+def check_platforms(record):
+    if "platforms" in record:
+        platforms = record["platforms"]
+        require(isinstance(platforms, list) and platforms
+                and all(p in ("macos", "linux", "windows") for p in platforms)
+                and len(platforms) == len(set(platforms)), "invalid platforms")
+
+
+def check_minimum(groups, minimum):
+    if "templates" in groups:
+        core = tuple(map(int, minimum.partition("-")[0].split(".")))
+        require(core > (0, 1, 3), "templates require minPlinth newer than 0.1.3")
 
 
 def text(value, limit):

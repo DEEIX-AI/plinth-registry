@@ -2,6 +2,7 @@
 from copy import deepcopy
 import io
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -130,3 +131,62 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "withdrawn"):
             catalog.build(source, source, self.registry, [key], fetch)
         self.assertEqual(fetch.call_count, 1)
+
+    def test_registration_and_index_schemas_reserve_development_ids(self):
+        schemas = Path(__file__).resolve().parents[1] / "schemas"
+        registration = json.loads((schemas / "registration.schema.json").read_bytes())
+        index = json.loads((schemas / "index.schema.json").read_bytes())
+        for props in [registration["properties"], index["properties"]["extensions"]["items"]["properties"]]:
+            reserved = re.compile(props["id"]["not"]["pattern"])
+            for key in ("writer.questions", "writer.interview", "example.future"):
+                self.assertRegex(key, reserved)
+                self.assertRegex("plinth." + key, reserved)
+            self.assertNotRegex("writer.questions-extra", reserved)
+
+    def test_official_resources_must_match_the_inventory_and_verified_platforms(self):
+        template = dict(id="tip", title="Tip", path="tip.md")
+        manifest = dict(id="plinth.callouts", name="Markdown Callouts", version="1.0.0",
+                        platforms=["macos"], contributes={"templates": [template]})
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("plugin.json", json.dumps(manifest))
+            archive.writestr("tip.md", "> [!TIP]\n> ")
+            archive.writestr("README.md", "Callouts")
+            archive.writestr("LICENSE", "MIT")
+        archive = data.getvalue()
+        row = dict(self.de, id=manifest["id"], name=manifest["name"], version="1.0.0",
+                   tag="plinth.callouts-v1.0.0", asset="plinth.callouts-v1.0.0.zip",
+                   categories=["templates"], minPlinth="0.1.4", platforms=["macos"], sha256=digest(archive))
+        del row["languageHistory"]
+        fetch = Mock(return_value=archive)
+        before = encode([self.de])
+        result = catalog.build(encode([self.de, row]), before, self.registry, [], fetch)
+        self.assertEqual(catalog.parse(result), [self.de, row])
+        for change in [dict(platforms=["windows"]), dict(categories=["icons"])]:
+            with self.assertRaises(ValueError):
+                catalog.build(encode([self.de, dict(row, **change)]), before, self.registry, [], fetch)
+
+    def test_legacy_import_does_not_auto_publish_new_non_language_packages(self):
+        row = dict(self.de, id="plinth.paper", categories=["themes"])
+        del row["languageHistory"]
+        fetch = Mock(return_value=b"not a release")
+        with self.assertRaisesRegex(ValueError, "approved official"):
+            catalog.build(encode([self.de, row]), encode([self.de]), self.registry, [], fetch)
+        fetch.assert_not_called()
+
+    def test_examples_cannot_enter_the_index_or_ride_in_an_official_asset(self):
+        for key in ("example.notes", "writer.interview", "writer.questions",
+                    "plinth.example.notes", "plinth.writer.interview", "plinth.writer.questions"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "example"):
+                catalog.parse(encode([dict(self.de, id=key)]))
+
+        # An official archive can be valid in isolation but still contain a copied sample.
+        row, data = release(self.de, "0.1.3+rev.1")
+        bundle = io.BytesIO(data)
+        with zipfile.ZipFile(bundle, "a") as archive:
+            archive.writestr("examples/theme/plugin.json", '{"id":"example.theme"}')
+        data = bundle.getvalue()
+        row["sha256"] = digest(data)
+        with self.assertRaisesRegex(ValueError, "nested extension"):
+            catalog.build(encode([row]), encode([self.de]), self.registry, [],
+                          Mock(return_value=data))

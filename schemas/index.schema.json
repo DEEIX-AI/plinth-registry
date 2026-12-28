@@ -38,7 +38,10 @@
           "id": {
             "type": "string",
             "maxLength": 80,
-            "pattern": "^[a-z0-9][a-z0-9_-]*(?:\\.[a-z0-9][a-z0-9_-]*)+$"
+            "pattern": "^[a-z0-9][a-z0-9_-]*(?:\\.[a-z0-9][a-z0-9_-]*)+$",
+            "not": {
+              "pattern": "^(?:plinth\\.)?(?:example\\.|writer\\.(?:interview|questions)$)"
+            }
           },
           "name": {
             "type": "string",
@@ -134,9 +137,16 @@
               "enum": [
                 "icons",
                 "languages",
+                "templates",
                 "themes"
               ]
             }
+          },
+          "platforms": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "enum": ["macos", "linux", "windows"] }
           },
           "permissions": {
             "type": "array",
@@ -178,6 +188,24 @@
               "selection": {
                 "type": "string",
                 "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "categories": {
+              "contains": {
+                "const": "templates"
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "minPlinth": {
+              "not": {
+                "pattern": "^0\\.(?:0\\.|1\\.[0-3](?:-|$))"
               }
             }
           }

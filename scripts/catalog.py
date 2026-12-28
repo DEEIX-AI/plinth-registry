@@ -5,8 +5,8 @@ from pathlib import Path
 import subprocess
 
 from common import (CATEGORIES, ID, MAX, MINIMUM, PACK_VERSION, REPO, SEGMENT,
-                    VERSION, digest, matches, read_json, require, text)
-from submission import categories, checked_zip, community
+                    VERSION, check_minimum, check_platforms, digest, matches, read_json, release_id, require, text)
+from submission import checked_zip, community, package_info
 
 LIMIT = 2 * 1024 * 1024
 HASH = "[a-f0-9]{64}"
@@ -20,9 +20,10 @@ def version(value):
 
 
 def validate_release(row):
-    require(isinstance(row, dict) and FIELDS <= row.keys() <= FIELDS | {"languageHistory", "themePreview"},
+    require(isinstance(row, dict) and FIELDS <= row.keys() <= FIELDS | {"languageHistory", "themePreview", "platforms"},
             "invalid index fields")
-    key = matches(ID, row["id"])
+    check_platforms(row)
+    key = release_id(row["id"])
     official = key.startswith("plinth.")
     require(len(key) <= 80 and row["official"] is official, f"{key}: reserved namespace")
     repo = matches(SEGMENT + "/" + SEGMENT, row["repository"])
@@ -40,6 +41,7 @@ def validate_release(row):
     require(isinstance(cats, list) and cats and len(set(cats)) == len(cats)
             and set(cats) <= set(CATEGORIES.values()) and row["permissions"] == [],
             f"{key}: invalid category or permissions")
+    check_minimum(cats, row["minPlinth"])
     if "themePreview" in row:
         colors = row["themePreview"]
         require("themes" in cats and isinstance(colors, dict) and
@@ -115,16 +117,21 @@ def download(repo, tag, asset):
 def verify_official(row, fetch):
     data = fetch(REPO, row["tag"], row["asset"])
     require(digest(data) == row["sha256"], f"{row['id']}: checksum mismatch")
-    with checked_zip(data) as (_, files, manifest):
-        require(all(manifest.get(k) == row[k] for k in ("id", "name", "version")),
+    with checked_zip(data) as (archive, files, manifest):
+        name, groups = package_info(archive, files, manifest)
+        require(name == row["name"] and all(manifest.get(k) == row[k] for k in ("id", "version")),
                 "official manifest mismatch")
-        require(categories(manifest, files) == row["categories"], "official categories mismatch")
+        require(manifest.get("platforms") == row.get("platforms"), "official platforms mismatch")
+        require(groups == row["categories"], "official categories mismatch")
 
 
-def build(source, previous, registry, withdrawn, fetch=download, verify_all=False):
+def build(source, previous, registry, withdrawn, fetch=download, verify_all=False, checker=None):
     old = {r["id"]: r for r in parse(previous)}
     rows = parse(source)
-    require(all(r["official"] for r in rows), "expected only official releases")
+    approved = {"plinth.callouts": ["templates"]}
+    require(all(r["official"] and ("languageHistory" in r
+                or approved.get(r["id"]) == r["categories"]) for r in rows),
+            "expected only approved official packages")
     require(isinstance(withdrawn, list) and all(matches(ID, k) for k in withdrawn)
             and len(set(withdrawn)) == len(withdrawn), "invalid withdrawal list")
     require(registry.is_dir() and not registry.is_symlink(), "missing registry")
@@ -133,7 +140,7 @@ def build(source, previous, registry, withdrawn, fetch=download, verify_all=Fals
             continue
         require(path.suffix == ".json" and path.stem not in withdrawn,
                 f"unexpected or withdrawn registration: {path.name}")
-        rows.append(community(path, fetch))
+        rows.append(community(path, fetch, checker))
     ids = {r["id"] for r in rows}
     require(not (ids & set(withdrawn)), "withdrawn ID")
     require(not (old.keys() - ids - set(withdrawn)), "missing release without withdrawal")
@@ -159,6 +166,7 @@ def main():
     group.add_argument("--sync", action="store_true", help="resolve latest published official index commit")
     group.add_argument("--official", type=Path, help="use a local snapshot for testing")
     parser.add_argument("--verify-all", action="store_true", help="also download unchanged official assets")
+    parser.add_argument("--checker", type=Path, help="validate each community ZIP with a trusted Plinth xtask")
     args = parser.parse_args()
     if args.sync:
         revision = read_json(github("commits?sha=main&path=index.json&per_page=1"))[0]["sha"]
@@ -168,7 +176,7 @@ def main():
     source = (args.official.read_bytes() if args.official
               else github(f"contents/index.json?ref={revision}"))
     result = build(source, Path("index.json").read_bytes(), Path("registry"),
-                   read_json(Path("withdrawn.json").read_bytes()), verify_all=args.verify_all)
+                   read_json(Path("withdrawn.json").read_bytes()), verify_all=args.verify_all, checker=args.checker)
     out = Path("dist")
     out.mkdir(exist_ok=True)
     (out / "index.json").write_bytes(result)

@@ -1,16 +1,20 @@
-"""Check one community registration and its release ZIP entirely in memory."""
+"""Check a community registration and the exact bytes of its release ZIP."""
 from contextlib import contextmanager
 import io
 from itertools import pairwise
 from pathlib import Path
 import re
 import stat
+import subprocess
+import tempfile
 import tomllib
 import zipfile
 import zlib
 
-from common import (CATEGORIES, ID, MAX, MINIMUM, REPO, SEGMENT, VERSION,
-                    digest, matches, read_json, require, text)
+from common import (CATEGORIES, MAX, MINIMUM, REPO, SEGMENT, VERSION,
+                    check_minimum, check_platforms, digest, matches, read_json, release_id, require, text)
+from assets import check_assets
+from templates import check_templates
 
 FIELDS = {"id", "version", "repository", "tag", "asset", "sha256", "summary"}
 MANIFEST = {"$schema", "id", "name", "version", "description", "platforms",
@@ -27,7 +31,7 @@ def registration(path):
     meta = read_json(path.read_text(encoding="utf-8"))
     require(isinstance(meta, dict) and FIELDS <= meta.keys() <= FIELDS | {"minPlinth"},
             "invalid registration fields")
-    key = matches(ID, meta["id"])
+    key = release_id(meta["id"])
     require(path.name == key + ".json", "filename must match id")
     require(len(key) <= 80 and not key.startswith("plinth.") and not DEVICE.fullmatch(key.split(".")[0]),
             "reserved or invalid id")
@@ -64,6 +68,10 @@ def checked_files(archive):
                 f"unsafe archive entry {name!r}")
         seen.add(name.casefold())
         if not item.is_dir():
+            require(not name.casefold().endswith("/plugin.json"), "nested extension manifest")
+            require(not {"examples", "testdata"}.intersection(name.casefold().split("/"))
+                    and not name.casefold().endswith(".zip"),
+                    "bundled examples, test data or ZIP")
             files[name] = item.file_size
     # A parent file would block the installer from creating its children.
     names = sorted(name.casefold() + "/" for name in files)
@@ -73,16 +81,13 @@ def checked_files(archive):
     return files
 
 
-def categories(manifest, files):
+def package_info(archive, files, manifest):
     require(manifest.keys() <= MANIFEST and manifest.get("permissions", []) == [],
             "unsupported manifest field or permissions")
     for field in ("$schema", "winc", "description"):
         require(isinstance(manifest.get(field, ""), str), f"invalid {field}")
-    if "platforms" in manifest:
-        platforms = manifest["platforms"]
-        require(isinstance(platforms, list) and platforms
-                and all(p in ("macos", "linux", "windows") for p in platforms)
-                and len(platforms) == len(set(platforms)), "invalid platforms")
+    check_platforms(manifest)
+    name = text(manifest.get("name"), 80)
     items = manifest.get("contributes")
     require(isinstance(items, dict) and items.keys() <= CATEGORIES.keys()
             and all(isinstance(v, list) for v in items.values()), "unsupported contributions")
@@ -95,25 +100,19 @@ def categories(manifest, files):
         require(isinstance(loc["dir"], str)
                 and any(f.endswith(".ftl") and f.rpartition("/")[0] == loc["dir"] and "/" in f
                         for f in files), "missing localization files")
-        return ["languages"]
+        return name, ["languages"]
 
     docs = {name.casefold() for name, size in files.items() if size}
     require(docs & README and docs & LICENSE, "missing README or LICENSE")
     for field in ("themes", "styleOverlays"):
         for path in items.get(field, []):
             require(isinstance(path, str) and path in files, f"missing {field} file")
-    ids = set()
-    for icon in items.get("iconThemes", []):
-        require(isinstance(icon, dict) and icon.keys() == {"id", "label", "path"}, "invalid icon theme")
-        key = matches("[a-z0-9_-]+", icon["id"])
-        require(key not in ids and isinstance(icon["label"], str) and icon["label"].strip(),
-                "duplicate icon id or missing label")
-        ids.add(key)
-        require(isinstance(icon["path"], str) and icon["path"].removeprefix("./") in files,
-                "missing icon theme file")
+    check_assets(archive, items)
+    if "templates" in items or "panels" in items:
+        name = check_templates(archive, files, items, name)
     groups = sorted({CATEGORIES[k] for k, v in items.items() if v})
     require(groups, "no supported contributions")
-    return groups
+    return name, groups
 
 
 def theme_preview(archive, themes):
@@ -156,15 +155,30 @@ def checked_zip(data: bytes):
         raise ValueError("invalid ZIP") from error
 
 
-def community(path: Path, download) -> dict:
+def check_with_plinth(checker, data):
+    """Run only the trusted host checker. No author code or GitHub token enters the process."""
+    with tempfile.TemporaryDirectory() as folder:
+        archive = Path(folder) / "extension.zip"
+        archive.write_bytes(data)
+        subprocess.run([str(checker.resolve(strict=True)), "plugin", "check", str(archive)],
+                       cwd=folder, env={"HOME": folder, "PLINTH_DATA_ROOT": folder, "TMPDIR": folder},
+                       stdout=subprocess.DEVNULL, check=True, timeout=90)
+
+
+def community(path: Path, download, checker=None) -> dict:
     meta = registration(path)
     data = download(meta["repository"], meta["tag"], meta["asset"])
     require(digest(data) == meta["sha256"], "checksum mismatch")
     with checked_zip(data) as (archive, files, manifest):
         require(manifest.get("id") == meta["id"] and manifest.get("version") == meta["version"],
                 "identity mismatch")
-        row = dict(meta, name=text(manifest.get("name"), 80), official=False,
-                   categories=categories(manifest, files), permissions=[])
+        name, groups = package_info(archive, files, manifest)
+        check_minimum(groups, meta["minPlinth"])
+        if checker is not None:
+            check_with_plinth(checker, data)
+        row = dict(meta, name=name, official=False, categories=groups, permissions=[])
+        if "platforms" in manifest:
+            row["platforms"] = manifest["platforms"]
         if preview := theme_preview(archive, manifest["contributes"].get("themes", [])):
             row["themePreview"] = preview
         return row
