@@ -26,7 +26,7 @@ Choose a unique lowercase dotted ID. The `plinth.*` namespace and the official p
 
 ### Writing templates
 
-Use the [author guide](https://github.com/DEEIX-AI/plinth-extensions/blob/main/docs/quickstart.md) to declare 1–256 Markdown templates. The optional native sidebar panel may list only distinct template IDs from the same package. Both appear in the single `templates` category. Set `minPlinth` to the earliest released version you have tested that supports these features. Plinth 0.1.3 and earlier lack support. Until a compatible release is available, test locally.
+Use the [author guide](https://github.com/DEEIX-AI/plinth-extensions/blob/main/docs/quickstart.md) to declare 1–256 Markdown templates. Each template needs text or document properties. Whitespace and `{{cursor}}` markers alone are insufficient. The optional native sidebar panel may list only distinct template IDs from the same package. Both appear in the single `templates` category. Set `minPlinth` to the earliest released version you have tested that supports these features. Plinth 0.1.3 and earlier lack support. Until a compatible release is available, test locally.
 
 A localized label such as `%title%` needs a matching translation in a flat JSON table under `locales/`. The catalog uses one name, preferring `en-US`, then `en`, then another available translation. The app resolves labels for the current UI language.
 
@@ -46,7 +46,7 @@ For updates edit the same file, retain the repository and increase the version f
 
 ### 写作模板
 
-按照[作者指南](https://github.com/DEEIX-AI/plinth-extensions/blob/main/docs/zh-CN/quickstart.md)声明 1 至 256 个 Markdown 模板。可选的原生右侧栏面板只能列出本包内的模板 ID，每个 ID 只能出现一次。模板和面板统一归入 `templates` 分类。`minPlinth` 请填写实际验证过的最低兼容发行版本。Plinth 0.1.3 及更早版本不支持该功能。兼容版本发布前，请只做本地测试。
+按照[作者指南](https://github.com/DEEIX-AI/plinth-extensions/blob/main/docs/zh-CN/quickstart.md)声明 1 至 256 个 Markdown 模板。每个模板须包含正文或文档属性，不能只有空白或 `{{cursor}}`。可选的原生右侧栏面板只能列出本包内的模板 ID，每个 ID 只能出现一次。模板和面板统一归入 `templates` 分类。`minPlinth` 请填写实际验证过的最低兼容发行版本。Plinth 0.1.3 及更早版本不支持该功能。兼容版本发布前，请只做本地测试。
 
 使用 `%title%` 一类翻译引用时，请在 `locales/` 下的扁平 JSON 翻译表中提供对应文案。目录名称优先使用 `en-US`，其次是 `en`，再查找其他可用翻译。应用按当前界面语言显示标签。
 

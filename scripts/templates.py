@@ -66,7 +66,9 @@ def check_templates(archive, files, items, name):
         require(isinstance(path, str) and path in files and files[path] <= MAX_BYTES
                 and path.lower().endswith((".md", ".markdown")), "missing or invalid Markdown file")
         if path not in checked:
-            require("\0" not in archive.read(path).decode("utf-8"), "NUL in template")
+            body = archive.read(path).decode("utf-8").lstrip("\ufeff")
+            require("\0" not in body, f"NUL in {path}")
+            require(re.sub(r"\{\{\s*cursor\s*\}\}", "", body).strip(), f"empty template {path}")
             checked.add(path)
 
     if "panels" in items:

@@ -184,6 +184,18 @@ class SubmissionTests(unittest.TestCase):
                 self.submit(package({**resources, entry["path"]: body}, contributes=dict(templates=[entry])),
                             minPlinth=host)
 
+    def test_reject_empty_templates_but_allow_front_matter(self):
+        def submit(body):
+            entry = dict(id="note", title="Note", path="note.md")
+            data = package({**DOCS, "note.md": body}, contributes=dict(templates=[entry]))
+            return self.submit(data, minPlinth="0.1.4-alpha.1")
+
+        for body in ("", " \t\r\n　", "{{cursor}}", "\ufeff {{ cursor }}\n{{cursor}}"):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "empty template.*note.md"):
+                submit(body)
+        for body in ("---\ntags: [test]\n---\n", "{{title}}", "{{cursor}}正文", "{{unknown}}"):
+            self.assertEqual(submit(body)["categories"], ["templates"])
+
     def test_localized_panel_references_only_its_own_templates(self):
         templates = [dict(id="a", title="%add%", path="a.md"), dict(id="b", title="Second", path="a.md")]
         panel = dict(id="notes", title="%name%", description="%details%", actions=["b", "a"])
