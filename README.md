@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Submit an extension](CONTRIBUTING.md) · [Live index](index.json)
 
-Plinth reads this repository's [catalog](https://raw.githubusercontent.com/DEEIX-AI/plinth-registry/main/index.json) to discover extensions. It downloads each ZIP directly from its publisher's GitHub Release and checks the SHA-256 before installation.
+Plinth 0.1.3 still reads the [official index](https://github.com/DEEIX-AI/plinth-extensions/blob/main/index.json). The 0.1.4 preview uses this repository's [combined catalog](https://raw.githubusercontent.com/DEEIX-AI/plinth-registry/main/index.json). The desktop downloads ZIPs from the publisher's GitHub Release and checks the SHA-256 before installation.
 
 | Repository | Responsibility |
 | --- | --- |
@@ -11,7 +11,7 @@ Plinth reads this repository's [catalog](https://raw.githubusercontent.com/DEEIX
 | **plinth-registry** | Community registrations, catalog review and the combined index |
 | Author repositories | Source, licenses, issue tracking and versioned ZIPs |
 
-The official resource inventory includes Markdown Callouts from Plinth 0.1.4. Platform limits come from the verified manifest. A missing `platforms` field means all desktop platforms.
+The catalog groups extensions into themes, icons, templates and languages. Style overlays count as themes and panels count as templates. Markdown Callouts is approved for a future compatible stable release. It appears only after release verification and catalog sync. See [index.json](index.json) for actual listings. Platform limits come from the verified manifest. Omitting `platforms` means all desktop platforms.
 
 ## How it works
 
