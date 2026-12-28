@@ -144,18 +144,19 @@ class CatalogTests(unittest.TestCase):
             self.assertNotRegex("writer.questions-extra", reserved)
 
     def test_official_resources_must_match_the_inventory_and_verified_platforms(self):
-        manifest = dict(id="plinth.desktop-98", name="Desktop 98", version="1.0.0",
-                        platforms=["macos"], contributes={"themes": ["theme.toml"]})
+        template = dict(id="tip", title="Tip", path="tip.md")
+        manifest = dict(id="plinth.callouts", name="Markdown Callouts", version="1.0.0",
+                        platforms=["macos"], contributes={"templates": [template]})
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as archive:
             archive.writestr("plugin.json", json.dumps(manifest))
-            archive.writestr("theme.toml", "schema_version = 1")
-            archive.writestr("README.md", "Theme")
+            archive.writestr("tip.md", "> [!TIP]\n> ")
+            archive.writestr("README.md", "Callouts")
             archive.writestr("LICENSE", "MIT")
         archive = data.getvalue()
         row = dict(self.de, id=manifest["id"], name=manifest["name"], version="1.0.0",
-                   tag="plinth.desktop-98-v1.0.0", asset="plinth.desktop-98-v1.0.0.zip",
-                   categories=["themes"], minPlinth="0.1.4", platforms=["macos"], sha256=digest(archive))
+                   tag="plinth.callouts-v1.0.0", asset="plinth.callouts-v1.0.0.zip",
+                   categories=["templates"], minPlinth="0.1.4", platforms=["macos"], sha256=digest(archive))
         del row["languageHistory"]
         fetch = Mock(return_value=archive)
         before = encode([self.de])

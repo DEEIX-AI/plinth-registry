@@ -11,7 +11,7 @@ Plinth reads this repository's [catalog](https://raw.githubusercontent.com/DEEIX
 | **plinth-registry** | Community registrations, catalog review and the combined index |
 | Author repositories | Source, licenses, issue tracking and versioned ZIPs |
 
-The official resource inventory includes Desktop 98, Material Files and Markdown Callouts from Plinth 0.1.4. Platform limits come from the verified manifest. A missing `platforms` field means all desktop platforms.
+The official resource inventory includes Markdown Callouts from Plinth 0.1.4. Platform limits come from the verified manifest. A missing `platforms` field means all desktop platforms.
 
 ## How it works
 

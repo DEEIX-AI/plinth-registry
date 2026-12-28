@@ -128,8 +128,7 @@ def verify_official(row, fetch):
 def build(source, previous, registry, withdrawn, fetch=download, verify_all=False, checker=None):
     old = {r["id"]: r for r in parse(previous)}
     rows = parse(source)
-    approved = {"plinth.material-files": ["icons"], "plinth.desktop-98": ["themes"],
-                "plinth.callouts": ["templates"]}
+    approved = {"plinth.callouts": ["templates"]}
     require(all(r["official"] and ("languageHistory" in r
                 or approved.get(r["id"]) == r["categories"]) for r in rows),
             "expected only approved official packages")
