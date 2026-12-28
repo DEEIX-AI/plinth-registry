@@ -39,7 +39,7 @@ class SubmissionTests(unittest.TestCase):
         self.folder = Path(folder.name)
         self.download = Mock()
 
-    def submit(self, data, filename="writer.paper.json", **changes):
+    def submit(self, data, filename="writer.paper.json", checker=None, **changes):
         meta = dict(id="writer.paper", version="1.0.0", sha256=digest(data),
                     summary={"en": "Paper", "zh": "纸"}, repository="writer/paper",
                     tag="v1", asset="paper.zip")
@@ -47,7 +47,32 @@ class SubmissionTests(unittest.TestCase):
         self.download.return_value = data
         path = self.folder / filename
         path.write_text(json.dumps(meta), encoding="utf-8")
-        return community(path, self.download)
+        return community(path, self.download, checker)
+
+    def test_host_receives_the_verified_archive_and_can_block_registration(self):
+        import subprocess
+        data = package({**DOCS, "paper.json": "{}"})
+        checker = self.folder / "xtask"
+        checker.touch()
+        seen = []
+
+        def inspect(argv, *, cwd, env, check, **kwargs):
+            self.assertEqual(argv[:3], [str(checker.resolve()), "plugin", "check"])
+            seen.append(Path(argv[-1]))
+            self.assertTrue(check)
+            self.assertEqual(Path(cwd), seen[-1].parent)
+            self.assertNotIn("GH_TOKEN", env)
+            self.assertEqual(seen[-1].read_bytes(), data)
+            raise subprocess.CalledProcessError(1, argv)
+
+        with patch("submission.subprocess.run", side_effect=inspect) as run:
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                self.submit(data, checker=checker, sha256="0"*64)
+            run.assert_not_called()
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.submit(data, checker=checker)
+            run.assert_called_once()
+        self.assertFalse(seen[0].exists())
 
     def test_registration_checked_before_network_access(self):
         for fields in [
@@ -127,7 +152,9 @@ class SubmissionTests(unittest.TestCase):
                 self.submit(package({**DOCS, "paper.json": "{}", "icons/map.json": "{}"}, **fields))
 
     def test_community_categories_and_language_exemption(self):
-        resources = {**DOCS, "icons/map.json": "{}", "dense.toml": ""}
+        resources = {**DOCS, "icons/map.json": '{"defaults":{"file":"note.svg"}}',
+                     "icons/note.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"/>',
+                     "dense.toml": ""}
         items = dict(iconThemes=[ICON], styleOverlays=["dense.toml"])
         row = self.submit(package(resources, contributes=items, permissions=[]))
         self.download.assert_called_once_with("writer/paper", "v1", "paper.zip")
@@ -147,8 +174,10 @@ class SubmissionTests(unittest.TestCase):
             theme += "".join(f'{k} = "{v}"\n' for k, v in palette.items())
             data = package({**DOCS, "paper.toml": theme}, contributes={"themes": ["paper.toml"]})
             self.assertEqual(self.submit(data)["themePreview"], COLORS)
-        for theme in ("[palette", json.dumps({"colors": dict(COLORS, accent="url(image)")})):
-            self.assertNotIn("themePreview", self.submit(package({**DOCS, "paper.json": theme})))
+        with self.assertRaises(ValueError):
+            self.submit(package({**DOCS, "paper.json": "[palette"}))
+        theme = json.dumps({"colors": dict(COLORS, accent="url(image)")})
+        self.assertNotIn("themePreview", self.submit(package({**DOCS, "paper.json": theme})))
 
     def test_sample_ids_are_rejected_before_fetching(self):
         for key in ("example.notebook", "example.warm-paper", "writer.interview"):
@@ -183,6 +212,30 @@ class SubmissionTests(unittest.TestCase):
             with self.subTest(size=len(body)), self.assertRaises(ValueError):
                 self.submit(package({**resources, entry["path"]: body}, contributes=dict(templates=[entry])),
                             minPlinth=host)
+
+    def test_mixed_resource_and_third_language_fallback(self):
+        items = dict(templates=[dict(id="entry", title="%insert%", path="note.md")])
+        files = {**DOCS, "note.md": "Note", "locales/fr-FR.json": '{"insert":"Ajouter"}',
+                 "icons/map.json": '{"defaults":{"file":"absent.svg"}}',
+                 "theme.json": '{"colors":[]}'}
+
+        def row(**extra):
+            return self.submit(package(files, name="%insert%", contributes=dict(items, **extra)),
+                               minPlinth="0.1.4-alpha.1")
+
+        self.assertEqual(row()["name"], "Ajouter")
+        files["locales/en.json"] = '{"insert":"Add"}'
+        self.assertEqual(row()["name"], "Add")
+        for extra in [dict(iconThemes=[ICON]), dict(themes=["theme.json"])]:
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                row(**extra)
+        files["icons/absent.svg"] = "not an SVG"
+        with self.assertRaisesRegex(ValueError, "invalid SVG"):
+            row(iconThemes=[ICON])
+        files["icons/map.json"] = '{"defaults":{"file":"note.png"}}'
+        files["icons/note.png"] = "not a PNG"
+        with self.assertRaisesRegex(ValueError, "invalid PNG"):
+            row(iconThemes=[ICON])
 
     def test_reject_empty_templates_but_allow_front_matter(self):
         def submit(body):

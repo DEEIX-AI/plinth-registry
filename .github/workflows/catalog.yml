@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PLINTH_REV: '2aebf8b2d96b6a27e1902c8848018ea17d1da259'
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -36,11 +39,23 @@ jobs:
           fi
       - name: Test registry
         run: PYTHONPATH=scripts python3 -m unittest discover -s tests
+      - name: Check out the trusted host for community ZIPs
+        if: hashFiles('registry/*.json') != ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: DEEIX-AI/plinth
+          ref: ${{ env.PLINTH_REV }}
+          path: .host
+          persist-credentials: false
+      - name: Build the platform-independent package checker
+        if: hashFiles('registry/*.json') != ''
+        working-directory: .host
+        run: cargo build --locked -p xtask
       - name: Validate submissions against the pinned snapshot
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/catalog.py
+        run: python3 scripts/catalog.py --checker .host/target/debug/xtask
 
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAUSE_SYNC != 'true'
@@ -54,10 +69,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Check out the trusted host for community ZIPs
+        if: hashFiles('registry/*.json') != ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: DEEIX-AI/plinth
+          ref: ${{ env.PLINTH_REV }}
+          path: .host
+          persist-credentials: false
+      - name: Build the platform-independent package checker
+        if: hashFiles('registry/*.json') != ''
+        working-directory: .host
+        run: cargo build --locked -p xtask
       - name: Resolve the official revision and verify releases
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/catalog.py --sync
+        run: python3 scripts/catalog.py --sync --checker .host/target/debug/xtask
       - name: Commit a complete snapshot on top of the checked revision
         env:
           GH_TOKEN: ${{ github.token }}

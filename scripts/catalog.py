@@ -123,7 +123,7 @@ def verify_official(row, fetch):
         require(groups == row["categories"], "official categories mismatch")
 
 
-def build(source, previous, registry, withdrawn, fetch=download, verify_all=False):
+def build(source, previous, registry, withdrawn, fetch=download, verify_all=False, checker=None):
     old = {r["id"]: r for r in parse(previous)}
     rows = parse(source)
     require(all(r["official"] for r in rows), "expected only official releases")
@@ -135,7 +135,7 @@ def build(source, previous, registry, withdrawn, fetch=download, verify_all=Fals
             continue
         require(path.suffix == ".json" and path.stem not in withdrawn,
                 f"unexpected or withdrawn registration: {path.name}")
-        rows.append(community(path, fetch))
+        rows.append(community(path, fetch, checker))
     ids = {r["id"] for r in rows}
     require(not (ids & set(withdrawn)), "withdrawn ID")
     require(not (old.keys() - ids - set(withdrawn)), "missing release without withdrawal")
@@ -161,6 +161,7 @@ def main():
     group.add_argument("--sync", action="store_true", help="resolve latest published official index commit")
     group.add_argument("--official", type=Path, help="use a local snapshot for testing")
     parser.add_argument("--verify-all", action="store_true", help="also download unchanged official assets")
+    parser.add_argument("--checker", type=Path, help="validate each community ZIP with a trusted Plinth xtask")
     args = parser.parse_args()
     if args.sync:
         revision = read_json(github("commits?sha=main&path=index.json&per_page=1"))[0]["sha"]
@@ -170,7 +171,7 @@ def main():
     source = (args.official.read_bytes() if args.official
               else github(f"contents/index.json?ref={revision}"))
     result = build(source, Path("index.json").read_bytes(), Path("registry"),
-                   read_json(Path("withdrawn.json").read_bytes()), verify_all=args.verify_all)
+                   read_json(Path("withdrawn.json").read_bytes()), verify_all=args.verify_all, checker=args.checker)
     out = Path("dist")
     out.mkdir(exist_ok=True)
     (out / "index.json").write_bytes(result)

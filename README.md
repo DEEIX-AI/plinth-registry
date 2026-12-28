@@ -15,7 +15,7 @@ Plinth reads this repository's [catalog](https://raw.githubusercontent.com/DEEIX
 
 The [Catalog workflow](.github/workflows/catalog.yml) runs on main changes, hourly and on manual dispatch. It resolves the most recent official index commit, reads that exact revision, checks new or changed official packages and verifies community ZIPs. Only after a successful build can it commit [the revision](official.rev) and [the index](index.json) together. No cross-repository write token is needed.
 
-Pull requests are checked against the recorded revision with read-only repository permissions. ZIPs are inspected in memory. The registry does not run extensions or build author source code. Plinth independently validates packages at installation.
+Pull requests are checked against the recorded revision with read-only repository permissions. Python checks ZIPs in memory. For community registrations CI also builds the pinned Plinth checker and runs it on the same verified bytes in a temporary directory. To repeat this step locally, add `--checker /path/to/plinth/target/debug/xtask` to the catalog command. The checker validates all declared resources even when the package targets a different platform. The registry does not run extensions or build author source code. Plinth independently validates packages at installation.
 
 Only approved official packages and reviewed community releases enter the catalog. Development examples and test fixtures stay local. The [offline review tests](tests/test_submission.py) create temporary registrations and in-memory ZIPs for submission, update and withdrawal.
 

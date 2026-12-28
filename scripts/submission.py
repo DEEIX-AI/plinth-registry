@@ -1,16 +1,19 @@
-"""Check one community registration and its release ZIP entirely in memory."""
+"""Check a community registration and the exact bytes of its release ZIP."""
 from contextlib import contextmanager
 import io
 from itertools import pairwise
 from pathlib import Path
 import re
 import stat
+import subprocess
+import tempfile
 import tomllib
 import zipfile
 import zlib
 
 from common import (CATEGORIES, MAX, MINIMUM, REPO, SEGMENT, VERSION,
                     check_minimum, digest, matches, read_json, release_id, require, text)
+from assets import check_assets
 from templates import check_templates
 
 FIELDS = {"id", "version", "repository", "tag", "asset", "sha256", "summary"}
@@ -108,15 +111,7 @@ def package_info(archive, files, manifest):
     for field in ("themes", "styleOverlays"):
         for path in items.get(field, []):
             require(isinstance(path, str) and path in files, f"missing {field} file")
-    ids = set()
-    for icon in items.get("iconThemes", []):
-        require(isinstance(icon, dict) and icon.keys() == {"id", "label", "path"}, "invalid icon theme")
-        key = matches("[a-z0-9_-]+", icon["id"])
-        require(key not in ids and isinstance(icon["label"], str) and icon["label"].strip(),
-                "duplicate icon id or missing label")
-        ids.add(key)
-        require(isinstance(icon["path"], str) and icon["path"].removeprefix("./") in files,
-                "missing icon theme file")
+    check_assets(archive, items)
     if "templates" in items or "panels" in items:
         name = check_templates(archive, files, items, name)
     groups = sorted({CATEGORIES[k] for k, v in items.items() if v})
@@ -164,7 +159,17 @@ def checked_zip(data: bytes):
         raise ValueError("invalid ZIP") from error
 
 
-def community(path: Path, download) -> dict:
+def check_with_plinth(checker, data):
+    """Run only the trusted host checker. No author code or GitHub token enters the process."""
+    with tempfile.TemporaryDirectory() as folder:
+        archive = Path(folder) / "extension.zip"
+        archive.write_bytes(data)
+        subprocess.run([str(checker.resolve(strict=True)), "plugin", "check", str(archive)],
+                       cwd=folder, env={"HOME": folder, "PLINTH_DATA_ROOT": folder, "TMPDIR": folder},
+                       stdout=subprocess.DEVNULL, check=True, timeout=90)
+
+
+def community(path: Path, download, checker=None) -> dict:
     meta = registration(path)
     data = download(meta["repository"], meta["tag"], meta["asset"])
     require(digest(data) == meta["sha256"], "checksum mismatch")
@@ -173,6 +178,8 @@ def community(path: Path, download) -> dict:
                 "identity mismatch")
         name, groups = package_info(archive, files, manifest)
         check_minimum(groups, meta["minPlinth"])
+        if checker is not None:
+            check_with_plinth(checker, data)
         row = dict(meta, name=name, official=False, categories=groups, permissions=[])
         if preview := theme_preview(archive, manifest["contributes"].get("themes", [])):
             row["themePreview"] = preview
