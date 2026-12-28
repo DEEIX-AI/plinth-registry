@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  PLINTH_REV: '90e81f32580931035e59728fb5c325b519d1f2ad'
+  PLINTH_REV: '0831267d982d66846cff6aaa7826b920c6b25c6e'
 
 jobs:
   validate:
