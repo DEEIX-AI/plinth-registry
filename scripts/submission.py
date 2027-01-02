@@ -81,7 +81,7 @@ def checked_files(archive):
     return files
 
 
-def package_info(archive, files, manifest):
+def package_info(archive, files, manifest, minimum):
     require(manifest.keys() <= MANIFEST and manifest.get("permissions", []) == [],
             "unsupported manifest field or permissions")
     for field in ("$schema", "winc", "description"):
@@ -107,11 +107,17 @@ def package_info(archive, files, manifest):
     for field in ("themes", "styleOverlays"):
         for path in items.get(field, []):
             require(isinstance(path, str) and path in files, f"missing {field} file")
-    check_assets(archive, items)
+    native = [path for path in items.get("themes", []) if path.endswith(".toml")]
+    for path in native:
+        require(files[path] <= 256 * 1024, f"{path}: oversized theme")
+        schema = tomllib.loads(archive.read(path).decode("utf-8")).get("schema_version")
+        require(type(schema) is int and schema == 2, f"{path}: schema_version must be integer 2")
+    ui_icons = check_assets(archive, items)
     if "templates" in items or "panels" in items:
         name = check_templates(archive, files, items, name)
     groups = sorted({CATEGORIES[k] for k, v in items.items() if v})
     require(groups, "no supported contributions")
+    check_minimum(groups, minimum, ui_icons=ui_icons, native_theme=bool(native))
     return name, groups
 
 
@@ -172,8 +178,7 @@ def community(path: Path, download, checker=None) -> dict:
     with checked_zip(data) as (archive, files, manifest):
         require(manifest.get("id") == meta["id"] and manifest.get("version") == meta["version"],
                 "identity mismatch")
-        name, groups = package_info(archive, files, manifest)
-        check_minimum(groups, meta["minPlinth"])
+        name, groups = package_info(archive, files, manifest, meta["minPlinth"])
         if checker is not None:
             check_with_plinth(checker, data)
         row = dict(meta, name=name, official=False, categories=groups, permissions=[])

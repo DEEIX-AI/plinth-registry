@@ -53,15 +53,16 @@ class CatalogTests(unittest.TestCase):
         forbidden = Mock(side_effect=AssertionError("no fetch for unchanged rows"))
         self.assertEqual(catalog.build(data, data, self.registry, [], forbidden), data)
 
-    def test_pin_is_resolved_before_downloading_the_official_index(self):
+    def test_release_records_are_pinned_and_named_after_their_manifests(self):
         rev = "a" * 40
-        with (patch("sys.argv", ["catalog.py", "--sync"]),
-              patch("catalog.github", side_effect=[json.dumps([dict(sha=rev)]), FIXTURE.read_bytes()]) as api,
-              patch("catalog.Path.write_bytes"), patch("catalog.Path.write_text"),
-              patch("catalog.Path.read_bytes", side_effect=[FIXTURE.read_bytes(), b"[]"]),
-              patch("catalog.Path.iterdir", return_value=[])):
-            catalog.main()
-        self.assertEqual(api.call_args.args, (f"contents/index.json?ref={rev}",))
+        key = self.de["id"]
+        files = json.dumps([{"name": key + ".json"}])
+        with patch("catalog.github", side_effect=[files, json.dumps(self.de)]) as api:
+            self.assertEqual(catalog.parse(catalog.official_records(rev)), [self.de])
+        self.assertEqual(api.call_args.args, (f"contents/releases/{key}.json?ref={rev}",))
+        with patch("catalog.github", side_effect=[files, json.dumps(self.rows[1])]):
+            with self.assertRaisesRegex(ValueError, "filename"):
+                catalog.official_records(rev)
 
     def test_translation_revision_then_new_host_keeps_old_clients_on_last_revision(self):
         revision, data = release(self.de, "0.1.3+rev.1")
@@ -156,7 +157,7 @@ class CatalogTests(unittest.TestCase):
         archive = data.getvalue()
         row = dict(self.de, id=manifest["id"], name=manifest["name"], version="1.0.0",
                    tag="plinth.callouts-v1.0.0", asset="plinth.callouts-v1.0.0.zip",
-                   categories=["templates"], minPlinth="0.1.4", platforms=["macos"], sha256=digest(archive))
+                   categories=["templates"], minPlinth="0.1.5", platforms=["macos"], sha256=digest(archive))
         del row["languageHistory"]
         fetch = Mock(return_value=archive)
         before = encode([self.de])

@@ -118,7 +118,7 @@ def verify_official(row, fetch):
     data = fetch(REPO, row["tag"], row["asset"])
     require(digest(data) == row["sha256"], f"{row['id']}: checksum mismatch")
     with checked_zip(data) as (archive, files, manifest):
-        name, groups = package_info(archive, files, manifest)
+        name, groups = package_info(archive, files, manifest, row["minPlinth"])
         require(name == row["name"] and all(manifest.get(k) == row[k] for k in ("id", "version")),
                 "official manifest mismatch")
         require(manifest.get("platforms") == row.get("platforms"), "official platforms mismatch")
@@ -160,27 +160,48 @@ def github(path):
                                     f"repos/{REPO}/{path}"], timeout=60)
 
 
+def official_records(revision, folder=None):
+    """Read every release at one immutable commit, even if main changes during sync."""
+    if folder:
+        names = [p.name for p in folder.iterdir()]
+    else:
+        names = [item["name"] for item in read_json(github(f"contents/releases?ref={revision}"))]
+    require(0 < len(names) <= 1000, "invalid official release count")
+    rows = []
+    for name in sorted(names):
+        matches(ID + r"\.json", name)
+        data = ((folder / name).read_bytes() if folder
+                else github(f"contents/releases/{name}?ref={revision}"))
+        row = read_json(data)
+        require(row["id"] + ".json" == name, "release record filename mismatch")
+        rows.append(row)
+    return json.dumps({"schema": 1, "extensions": rows}).encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--sync", action="store_true", help="resolve latest published official index commit")
-    group.add_argument("--official", type=Path, help="use a local snapshot for testing")
+    group.add_argument("--sync", action="store_true", help="resolve latest verified official releases")
+    group.add_argument("--official", type=Path, help="read a local releases directory")
     parser.add_argument("--verify-all", action="store_true", help="also download unchanged official assets")
     parser.add_argument("--checker", type=Path, help="validate each community ZIP with a trusted Plinth xtask")
     args = parser.parse_args()
+    previous = Path("index.json").read_bytes()
     if args.sync:
-        revision = read_json(github("commits?sha=main&path=index.json&per_page=1"))[0]["sha"]
+        revision = matches("[0-9a-f]{40}", read_json(github("commits?sha=main&path=releases&per_page=1"))[0]["sha"])
+        source = official_records(revision)
+    elif args.official:
+        source = official_records(None, args.official)
     else:
-        revision = Path("official.rev").read_text().strip()
-    matches("[0-9a-f]{40}", revision)
-    source = (args.official.read_bytes() if args.official
-              else github(f"contents/index.json?ref={revision}"))
-    result = build(source, Path("index.json").read_bytes(), Path("registry"),
+        # PRs only check submissions. The protected snapshot is independent of upstream changes.
+        rows = [r for r in parse(previous) if r["official"]]
+        source = json.dumps({"schema": 1, "extensions": rows}).encode()
+    result = build(source, previous, Path("plugins"),
                    read_json(Path("withdrawn.json").read_bytes()), verify_all=args.verify_all, checker=args.checker)
     out = Path("dist")
     out.mkdir(exist_ok=True)
     (out / "index.json").write_bytes(result)
-    if not args.official:
+    if args.sync:
         (out / "official.rev").write_text(revision + "\n")
     print(f"{len(parse(result))} extensions verified")
 

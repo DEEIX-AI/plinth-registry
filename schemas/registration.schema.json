@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Plinth Extensions · Community registration / 社区扩展登记",
-  "description": "Metadata submitted at registry/<id>.json for an independently maintained Plinth extension release. / 独立维护扩展提交至 registry/<id>.json 的发行元数据。",
+  "description": "Metadata submitted at plugins/<id>.json for an independently maintained Plinth extension release. / 独立维护扩展提交至 plugins/<id>.json 的发行元数据。",
   "type": "object",
   "additionalProperties": false,
   "required": [
