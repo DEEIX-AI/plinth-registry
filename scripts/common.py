@@ -47,10 +47,10 @@ def check_platforms(record):
                 and len(platforms) == len(set(platforms)), "invalid platforms")
 
 
-def check_minimum(groups, minimum):
-    if "templates" in groups:
+def check_minimum(groups, minimum, *, ui_icons=False, native_theme=False):
+    if ui_icons or native_theme or "templates" in groups:
         core = tuple(map(int, minimum.partition("-")[0].split(".")))
-        require(core > (0, 1, 3), "templates require minPlinth newer than 0.1.3")
+        require(core >= (0, 1, 5), "TOML themes, templates and interface icons require minPlinth 0.1.5 or later")
 
 
 def text(value, limit):

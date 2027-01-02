@@ -2,23 +2,22 @@
 
 [English](README.md) · [社区投稿](CONTRIBUTING.md#社区投稿) · [当前目录](index.json)
 
-Plinth 0.1.3 仍读取 [plinth-extensions 的官方目录](https://github.com/DEEIX-AI/plinth-extensions/blob/main/index.json)。0.1.4 预览改用[本仓库的汇总目录](https://raw.githubusercontent.com/DEEIX-AI/plinth-registry/main/index.json)。客户端从发布者的 GitHub Release 下载 ZIP，安装前核对 SHA-256。
+[开发扩展](docs/zh-CN/quickstart.md) · [主题](docs/zh-CN/themes.md) · [扩展清单](docs/zh-CN/plugins.md)
 
-| 仓库 | 职责 |
-| --- | --- |
-| [plinth](https://github.com/DEEIX-AI/plinth) | 编辑器、原生界面、清单规范与安装 |
-| [plinth-extensions](https://github.com/DEEIX-AI/plinth-extensions) | 官方扩展、翻译、示例、打包工具、官方发布与旧版目录 |
-| **plinth-registry** | 社区投稿、审核与汇总目录 |
-| 作者自己的仓库 | 源码、许可、问题反馈与各版本安装包 |
+Plinth 从本仓库的 [index.json](index.json) 读取扩展目录，从作者的 GitHub Release 下载 ZIP 并核对 SHA-256。
 
-[目录工作流](.github/workflows/catalog.yml)在主分支更新时、每小时及手动触发时运行。它先确定官方目录的具体提交，按该提交读取目录，核验新增或变更的官方附件，再校验社区发布包。全部成功才会一并提交 [official.rev](official.rev) 和 [index.json](index.json)。任何一项失败都保留上次成功的目录。
+- [主仓库](https://github.com/DEEIX-AI/plinth) 提供扩展格式、创建工具、校验和安装。
+- [官方扩展仓库](https://github.com/DEEIX-AI/plinth-extensions) 维护官方资源、翻译与发布记录。
+- 社区作者维护自己的仓库，向 [plugins/](plugins/) 提交一份登记文件。
 
-投稿检查使用已记录的官方版本，仅授予读取权限。Python 在内存中初检 ZIP。社区投稿还会在临时目录用固定版本的 Plinth 逐包检查同一份附件，不执行投稿内容。本地可在目录命令后加 `--checker /path/to/plinth/target/debug/xtask`。即使目标平台不同，也会校验声明的资源。安装时 Plinth 会独立校验。旧版客户端仍可从原仓获取官方目录。
+PR 使用当前目录里已验证的官方记录。合入后、每小时或手动同步时，工作流固定官方发布记录的提交，核对变动附件与社区包。全部通过后一起提交 `official.rev` 和 `index.json`。失败时保留上一份目录。
 
-目录分为主题、图标、写作模板和语言包。样式覆盖层归入主题，面板归入写作模板。Markdown Callouts 已列入官方资源名单，须等兼容的稳定版核验通过并完成目录同步后才会上架。实际条目以 [index.json](index.json) 为准。`platforms` 取自核验过的清单，省略表示支持所有桌面系统。
 
-正式目录只收录审核通过的官方包和社区发行包。开发示例和测试包仅供本地使用。[离线审核测试](tests/test_submission.py)通过临时登记文件和内存 ZIP 演练投稿、更新与撤回。
+```sh
+PYTHONPATH=scripts python3 -m unittest discover -s tests
+python3 scripts/catalog.py
+python3 scripts/catalog.py --official ../plinth-extensions/releases
+python3 scripts/catalog.py --sync
+```
 
-本地测试需要 Python 3.11 或以上版本。在仓库根目录执行 `PYTHONPATH=scripts python3 -m unittest discover -s tests`。使用已登录的 GitHub CLI 和 curl 执行 `python3 scripts/catalog.py --sync` 可预览下一次同步，结果写入 `dist/`。
-
-如需回退，先设置仓库 Actions 变量 `PAUSE_SYNC=true` 并取消进行中的发布。维护者恢复最近通过验证的目录和对应官方提交号，保留撤回记录，排除已撤回的 ID。修复来源并复核客户端读取及下载后，再恢复同步。详见[维护步骤](README.md#recovery)。
+需要 Python 3.11 及以上。同步需要 GitHub CLI 和 curl。传入 `--checker /path/to/xtask` 可复现 CI 对社区包的校验。产物写入 `dist/`。如需暂停发布，设置 Actions 变量 `PAUSE_SYNC=true` 并取消正在运行的发布任务。排查上游附件和登记信息后再恢复同步。

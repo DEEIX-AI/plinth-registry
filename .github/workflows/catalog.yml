@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  PLINTH_REV: '02577ee2253df4345cbd6f48e029d67fc1a2dbcd'
+  PLINTH_REV: '5a24c99e4daf5e168b534ab20b7e95cb8e5d627b'
 
 jobs:
   validate:
@@ -34,13 +34,13 @@ jobs:
           if set(previous) - set(json.loads(Path('withdrawn.json').read_bytes())):
               sys.exit("Withdrawn IDs cannot be reused")
           PY
-          if ! git diff --quiet HEAD^1 HEAD -- 'registry/*.json'; then
-            git diff --exit-code HEAD^1 HEAD -- . ':(exclude)registry/*.json' ':(exclude)withdrawn.json'
+          if ! git diff --quiet HEAD^1 HEAD -- 'plugins/*.json'; then
+            git diff --exit-code HEAD^1 HEAD -- . ':(exclude)plugins/*.json' ':(exclude)withdrawn.json'
           fi
       - name: Test registry
         run: PYTHONPATH=scripts python3 -m unittest discover -s tests
       - name: Check out the trusted host for community ZIPs
-        if: hashFiles('registry/*.json') != ''
+        if: hashFiles('plugins/*.json') != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: DEEIX-AI/plinth
@@ -48,7 +48,7 @@ jobs:
           path: .host
           persist-credentials: false
       - name: Build the platform-independent package checker
-        if: hashFiles('registry/*.json') != ''
+        if: hashFiles('plugins/*.json') != ''
         working-directory: .host
         run: cargo build --locked -p xtask
       - name: Validate submissions against the pinned snapshot
@@ -70,7 +70,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check out the trusted host for community ZIPs
-        if: hashFiles('registry/*.json') != ''
+        if: hashFiles('plugins/*.json') != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: DEEIX-AI/plinth
@@ -78,7 +78,7 @@ jobs:
           path: .host
           persist-credentials: false
       - name: Build the platform-independent package checker
-        if: hashFiles('registry/*.json') != ''
+        if: hashFiles('plugins/*.json') != ''
         working-directory: .host
         run: cargo build --locked -p xtask
       - name: Resolve the official revision and verify releases

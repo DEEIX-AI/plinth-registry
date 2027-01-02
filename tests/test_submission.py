@@ -179,10 +179,10 @@ class SubmissionTests(unittest.TestCase):
         self.assertEqual(self.submit(data)["themePreview"], COLORS)
         palette = {k.replace("textMuted", "text_muted"): v for k, v in COLORS.items()}
         for scheme, table in (("dark", "palette"), ("auto", "dark.palette")):
-            theme = f'color_scheme = "{scheme}"\n[{table}]\n'
+            theme = f'schema_version = 2\ncolor_scheme = "{scheme}"\n[{table}]\n'
             theme += "".join(f'{k} = "{v}"\n' for k, v in palette.items())
             data = package({**DOCS, "paper.toml": theme}, contributes={"themes": ["paper.toml"]})
-            self.assertEqual(self.submit(data)["themePreview"], COLORS)
+            self.assertEqual(self.submit(data, minPlinth="0.1.5")["themePreview"], COLORS)
         with self.assertRaises(ValueError):
             self.submit(package({**DOCS, "paper.json": "[palette"}))
         theme = json.dumps({"colors": dict(COLORS, accent="url(image)")})
@@ -200,10 +200,24 @@ class SubmissionTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.reject_zip(package({path: "test"}), "bundled examples")
 
+    def test_native_themes_and_interface_icons_need_a_supported_host(self):
+        def theme(value):
+            return package({**DOCS, "theme.toml": f"schema_version = {value}"}, contributes={"themes": ["theme.toml"]})
+        for version in ("1", "true", "2.0", '"2"'):
+            with self.assertRaisesRegex(ValueError, "schema_version"):
+                self.submit(theme(version), minPlinth="0.1.5")
+        icons = package({**DOCS, "icons/map.json": '{"light":{"uiIcons":{"folder-tree":"note.svg"}}}',
+                         "icons/note.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>'},
+                        contributes={"iconThemes": [ICON]})
+        for data in (icons, theme("2")):
+            with self.assertRaisesRegex(ValueError, "minPlinth"):
+                self.submit(data, minPlinth="0.1.4")
+            self.submit(data, minPlinth="0.1.5")
+
     def test_template_files_ids_labels_and_host(self):
         resources = {**DOCS, "notes/daily.MARKDOWN": "记录 {{cursor}}", "other.toml": ""}
         entry = dict(id="daily", title="Insert daily note", path="notes/daily.MARKDOWN")
-        host = "0.1.4-alpha.1"  # Synthetic compatibility boundary, not a release.
+        host = "0.1.5"
         data = package(resources, contributes=dict(templates=[entry]))
         self.assertEqual(self.submit(data, minPlinth=host)["categories"], ["templates"])
         for fields in ({}, dict(minPlinth="0.1.3"), dict(minPlinth="0.1.3-rc.1"), dict(minPlinth="0.1.2")):
@@ -230,7 +244,7 @@ class SubmissionTests(unittest.TestCase):
 
         def row(**extra):
             return self.submit(package(files, name="%insert%", contributes=dict(items, **extra)),
-                               minPlinth="0.1.4-alpha.1")
+                               minPlinth="0.1.5")
 
         self.assertEqual(row()["name"], "Ajouter")
         files["locales/en.json"] = '{"insert":"Add"}'
@@ -250,7 +264,7 @@ class SubmissionTests(unittest.TestCase):
         def submit(body):
             entry = dict(id="note", title="Note", path="note.md")
             data = package({**DOCS, "note.md": body}, contributes=dict(templates=[entry]))
-            return self.submit(data, minPlinth="0.1.4-alpha.1")
+            return self.submit(data, minPlinth="0.1.5")
 
         for body in ("", " \t\r\n　", "{{cursor}}", "\ufeff {{ cursor }}\n{{cursor}}"):
             with self.subTest(body=body), self.assertRaisesRegex(ValueError, "empty template.*note.md"):
@@ -262,7 +276,7 @@ class SubmissionTests(unittest.TestCase):
         templates = [dict(id="a", title="%add%", path="a.md"), dict(id="b", title="Second", path="a.md")]
         panel = dict(id="notes", title="%name%", description="%details%", actions=["b", "a"])
         items = dict(templates=templates, panels=[panel])
-        host = "0.1.4-alpha.1"
+        host = "0.1.5"
         resources = {**DOCS, "a.md": "一", "locales/zh-CN.json":
                      json.dumps(dict(name="写作", add="增加", details="打开面板"))}
 
@@ -302,7 +316,7 @@ class SubmissionTests(unittest.TestCase):
                            contributes=dict(templates=[template], **extra))
             row = dict(id=path.stem, version=version, repository="owner/paper", tag="v" + version,
                        asset="paper.zip", sha256=digest(data), summary=dict(en="Paper", zh="纸张"),
-                       minPlinth="0.1.4-alpha.1")
+                       minPlinth="0.1.5")
             path.write_text(json.dumps(row))
             return catalog.build(source, previous, self.folder, [], Mock(return_value=data))
 
