@@ -482,6 +482,33 @@
           "sha256": "a95f0d7aaae52a88441394968bb697566ba28de81a9b177fdea3f13a29dff069"
         }
       ]
+    },
+    {
+      "id": "loosand.plinth-98",
+      "version": "1.0.0",
+      "repository": "Loosand/plinth-98",
+      "tag": "v1.0.0",
+      "asset": "loosand.plinth-98.zip",
+      "sha256": "0b0c8edf463ce9ad7444fcb158f8b444f1b48bd7d82c23a926248a532ffd8123",
+      "minPlinth": "0.1.5",
+      "summary": {
+        "en": "A light theme with silver bevels, navy selections and blue underlined links. Serif body text and compact tables on white paper.",
+        "zh": "银灰凹边、深蓝选中条、蓝色下划线链接。白底衬线正文，配紧凑的网格表格。"
+      },
+      "name": "Plinth 98",
+      "official": false,
+      "categories": [
+        "themes"
+      ],
+      "permissions": [],
+      "themePreview": {
+        "frame": "#C0C0C0",
+        "card": "#FFFFFF",
+        "text": "#101010",
+        "textMuted": "#404040",
+        "accent": "#000080",
+        "selection": "#BBD5FA"
+      }
     }
   ]
 }
